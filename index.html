@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Reisefilm</title>
+<meta name="description" content="Reiseroute eingeben und als animiertes Globus-Video speichern. Kostenlos, ohne Anmeldung, alles läuft im Browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230c4482'/%3E%3Cpath d='M6 20Q16 4 26 13' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts.css">
+<style>
+/* Meer als Grundfeld, weißes Blatt für die Route, Kofferanhänger-Rot für die eine Hauptaktion */
+:root{color-scheme:light dark;--sea:light-dark(#0c4482,#0a2c56);--deep:light-dark(#08305f,#071f3f);--bg:light-dark(#fff,#0c1624);--ink:light-dark(#0e2036,#eaf1fa);--soft:light-dark(#54677f,#9db0c8);--line:light-dark(#d5dee9,#24354b);--field:light-dark(#eef3f9,#15233a);--red:light-dark(#d43a1c,#e14a2b);--blue:light-dark(#1467d6,#6db0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{height:100%}body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}h1{font-size:34px;line-height:1.05;font-weight:700}h2{font-size:22px;line-height:1.2;font-weight:700}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;min-height:44px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}.stage :focus-visible{outline-color:#fff}
+.red{background:var(--red);color:#fff;font-weight:700;font-size:18px;border-radius:12px;padding:12px 22px;min-height:52px}.red:disabled{opacity:.55;cursor:default}
+.plain{border:1.5px solid var(--line);border-radius:10px;padding:8px 14px;font-weight:600}.plain:hover{background:var(--field)}.plain:disabled{opacity:.4;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr)}
+.stage{background:linear-gradient(var(--sea),var(--deep));color:#fff;padding:18px max(16px,4vw) 22px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.stage header{width:100%;max-width:520px;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.stage header p{font-size:15px;color:#cfe0f5}
+#screen{display:block;border-radius:20px;background:#04080f;box-shadow:0 18px 44px rgba(0,10,30,.45);height:min(62vh,640px);max-width:100%;aspect-ratio:9/16;touch-action:manipulation;cursor:pointer}
+#screen.sq{aspect-ratio:1;height:auto;width:min(100%,520px)}#screen.wide{aspect-ratio:16/9;height:auto;width:min(100%,640px)}
+.bar{display:flex;align-items:center;gap:12px;width:100%;max-width:520px}
+#play{width:48px;height:48px;border-radius:50%;background:#fff;color:#0c4482;display:grid;place-items:center;flex:none}
+#play svg{width:22px;height:22px}.bar input{flex:1 1 0;width:0}.bar output{flex:none;font-variant-numeric:tabular-nums;font-size:15px;white-space:nowrap;color:#dbe8f8}
+input[type=range]{appearance:none;-webkit-appearance:none;background:none;height:44px;width:100%;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:color-mix(in srgb,currentColor 28%,transparent)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:color-mix(in srgb,currentColor 28%,transparent)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:currentColor}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:currentColor}
+.make{width:100%;max-width:520px;display:grid;gap:10px}.make .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.make select{background:rgba(255,255,255,.14);color:#fff;border:1.5px solid rgba(255,255,255,.35);border-radius:12px;padding:0 12px;min-height:52px}.make select option{color:#0e2036;background:#fff}
+#note{font-size:15px;color:#cfe0f5;min-height:23px}
+#prog{height:8px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden}#prog i{display:block;height:100%;width:0;background:#fff}
+#done{background:#fff;color:#0e2036;border-radius:16px;padding:16px;display:grid;gap:12px}#done video{width:100%;max-height:52vh;border-radius:10px;background:#000}#done p{font-size:15px;color:#40546d}#done .plain{border-color:#c9d5e3}
+#done .two{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+@media(min-width:900px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr);min-height:100vh}.stage{position:sticky;top:0;height:100vh;overflow-y:auto;justify-content:flex-start}#screen{height:min(calc(100vh - 290px),760px)}}
+</style>
+<main>
+<section class="stage" aria-label="Vorschau">
+  <header><h1>Reisefilm</h1><p id="sum"></p></header>
+  <canvas id="screen" width="540" height="960" role="img" aria-label="Vorschau des Films, antippen zum Abspielen"></canvas>
+  <div class="bar"><button id="play" aria-label="Abspielen"></button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Zeitpunkt im Film"><output id="time">0:00</output></div>
+  <div class="make">
+    <div class="row"><button class="red" id="make" disabled>Video erstellen</button><select id="res" aria-label="Auflösung"><option value="1080">1080p</option><option value="720">720p</option></select></div>
+    <div id="prog" hidden><i></i></div>
+    <p id="note" role="status">Karte wird geladen …</p>
+    <div id="done" hidden><video id="out" controls playsinline></video><div class="two"><button class="red" id="save">Speichern</button><button class="plain" id="close">Schließen</button></div><p id="hint"></p></div>
+  </div>
+</section>
+
+<style>
+.sheet{padding:26px max(16px,4vw) 40px;display:grid;gap:34px;align-content:start;max-width:760px;width:100%}
+.head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:14px}.head div{display:flex;gap:8px;flex-wrap:wrap}
+.find{position:relative}.find input{width:100%;min-height:54px;border-radius:12px;border:2px solid var(--blue);background:var(--bg);padding:0 16px;font-size:17px}
+.find input::placeholder{color:var(--soft)}
+#hits{position:absolute;z-index:5;left:0;right:0;top:60px;margin:0;padding:6px;list-style:none;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;box-shadow:0 16px 40px rgba(6,24,54,.24)}
+#hits li{display:flex;align-items:center;gap:12px;padding:10px;border-radius:8px;cursor:pointer;min-height:44px}#hits li[aria-selected=true],#hits li:hover{background:var(--field)}#hits small{margin-inline-start:auto;color:var(--soft);font-size:14px;text-align:end}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px;scrollbar-width:none}.chips button{flex:none;display:flex;align-items:center;gap:8px;background:var(--field);border-radius:22px;padding:0 14px;font-weight:500;font-size:15px}
+.flag{flex:none;display:inline-block;width:28px;height:21px;border-radius:4px;background:url(flags.webp) 0 0/476px 350px;box-shadow:0 0 0 1px rgba(10,30,60,.14)}
+#stops{list-style:none;margin:16px 0 0;padding:0}
+#stops .st{display:flex;align-items:center;gap:12px;min-height:54px}#stops .st b{font-size:18px;font-weight:600;line-height:1.15;display:block}#stops .st span.c{color:var(--soft);font-size:14px;line-height:1.2}
+#stops .t{flex:1}#stops .st button{width:40px;display:grid;place-items:center;color:var(--soft);border-radius:8px}#stops .st button:hover{background:var(--field);color:var(--ink)}#stops .st button:disabled{opacity:.25;cursor:default}
+#stops svg{width:20px;height:20px}
+#stops .lg{display:flex;align-items:center;gap:14px;padding:2px 0 2px 13px}#stops .lg::before{content:"";align-self:stretch;width:3px;border-radius:2px;background:var(--route,#2f86ff);flex:none}
+.seg{display:inline-flex;background:var(--field);border-radius:11px;padding:3px}.seg button{min-height:40px;min-width:44px;border-radius:8px;display:grid;place-items:center;color:var(--soft);padding:0 10px}.seg button[aria-pressed=true]{background:var(--bg);color:var(--blue);box-shadow:0 1px 4px rgba(8,30,70,.2);font-weight:600}
+.lg .km{color:var(--soft);font-size:14px;font-variant-numeric:tabular-nums}
+.empty{padding:22px 0;color:var(--soft)}
+.grid{display:grid;gap:18px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.f{display:grid;gap:6px;align-content:start}.f>label,.f>.l{font-weight:600}.f input[type=text]{min-height:48px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:0 14px;width:100%}.f small{color:var(--soft);font-size:14px}
+.f input[type=range]{color:var(--blue)}
+.sw{display:flex;gap:10px;flex-wrap:wrap}.sw button{width:44px;height:44px;border-radius:50%;background:var(--c);border:3px solid var(--bg);box-shadow:0 0 0 1.5px var(--line)}.sw button[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+.drop{display:flex;align-items:center;gap:12px;border:1.5px dashed var(--soft);border-radius:12px;padding:10px 14px;min-height:56px;cursor:pointer}.drop:focus-within{outline:3px solid var(--blue)}.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.check{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer}.check input{width:24px;height:24px;accent-color:var(--blue);margin:0;flex:none}
+footer{color:var(--soft);font-size:14px}footer a{color:inherit}
+</style>
+<section class="sheet">
+  <div>
+    <div class="head"><h2>Route</h2><div><button class="plain" id="undo" disabled>Rückgängig</button><button class="plain" id="clear">Leeren</button></div></div>
+    <div class="find"><input id="q" type="text" placeholder="Nächsten Ort hinzufügen …" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="hits" aria-label="Ort suchen"><ul id="hits" role="listbox" hidden></ul></div>
+    <div class="chips" id="chips"></div>
+    <ol id="stops"></ol>
+  </div>
+  <div>
+    <div class="head"><h2>Anfang und Ende</h2></div>
+    <div class="grid">
+      <div class="f"><label for="title">Titel</label><input type="text" id="title" maxlength="60"></div>
+      <div class="f"><label for="handle">Name oben links</label><input type="text" id="handle" maxlength="30" placeholder="z. B. @deinname"></div>
+      <div class="f"><span class="l">Eigener Clip am Anfang</span><label class="drop"><input type="file" id="clip" accept="video/*,image/*"><span id="clipname">Video oder Foto wählen</span></label><button class="plain" id="unclip" hidden>Clip entfernen</button></div>
+      <div class="f" id="cliplen" hidden><label for="cl">Länge des Clips: <span id="clv"></span></label><input type="range" id="cl" min="1.5" max="8" step="0.5"></div>
+      <label class="check"><input type="checkbox" id="stats"> Am Ende Etappen, Länder und Kilometer zeigen</label>
+    </div>
+  </div>
+  <div>
+    <div class="head"><h2>Aussehen</h2></div>
+    <div class="grid">
+      <div class="f"><span class="l">Farbe der Linie</span><div class="sw" id="sw"></div></div>
+      <div class="f"><span class="l">Karte</span><div class="seg" id="look" style="justify-self:start"><button data-v="day">Tag</button><button data-v="night">Nacht</button></div></div>
+      <div class="f"><label for="tempo">Zeit pro Etappe: <span id="tv"></span></label><input type="range" id="tempo" min="0.8" max="3.5" step="0.1"></div>
+      <div class="f"><span class="l">Format</span><div class="seg" id="fmt" style="justify-self:start"><button data-v="9:16">9:16</button><button data-v="1:1">1:1</button><button data-v="16:9">16:9</button></div></div>
+    </div>
+  </div>
+  <footer>Alles wird auf deinem Gerät berechnet, Clip und Route werden nirgends hochgeladen. Kartenbild: NASA Blue Marble und Earth at Night. Grenzen, Straßen, Bahnlinien: Natural Earth. Orte: <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Flaggen: flag-icons. <a href="lizenzen.txt">Lizenzen</a></footer>
+</section>
+</main>
+<script src="globe.js"></script>
+<script src="mp4-muxer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
