@@ -20,6 +20,9 @@ const SAMPLE = {
   title: 'mein Reisejahr 2026', handle: '', stats: true, color: '#2f86ff', look: 'day', tempo: 1.5, fmt: '9:16', clip: 3,
   stops: [{ n: 'Wien', cc: 'AT', lat: 48.208, lon: 16.372, mode: 'plane' }]
 };
+// Beispielroute für die Vorschau am Anfang; Bahn- und Straßenweg liegen fertig dabei, damit sie sofort startet
+const DEMO = [['Wien', 'AT', 48.208, 16.372], ['München', 'DE', 48.137, 11.575, 'train', "ilHieB@NCN@NBN?NAP?NCN@N@N?PANAN?PBN?NCNAN@NANCNANDNCNGL@N?NCN?PCNANDLBNDLBNDLCNELEL?PCNDN@NANANBN?P?N?P?NCN?PBN?N@NFJDLBNBN?P"], ['Kairo', 'EG', 30.063, 31.25], ['Dubai', 'AE', 25.066, 55.172], ['Wien', 'AT', 48.208, 16.372], ['New York', 'US', 40.714, -74.006], ['Los Angeles', 'US', 34.052, -118.244], ['Las Vegas', 'US', 36.175, -115.137, 'car', "ysE~aV@M?O?MBO?M?O?O?MCMIIIGIIK?KDICIIIGKGIGKGKCIGIIIGIICM@M?OEMEMEMEMEKEMCMAOGIIKGIIKGKEKEMEMCOCMCMAOGIKCMCKAKEIGIIIGKEK?MCIC"], ['Wien', 'AT', 48.208, 16.372]].map(([n, cc, lat, lon, mode = 'plane', path]) => ({ n, cc, lat, lon, mode, path }));
+let view = 'demo', own = null, pending = Promise.resolve();       // view: 'demo' = Beispiel, 'own' = eigene Route; film ist immer der gezeigte
 let S = structuredClone(SAMPLE), media = null, film = null, geo = null, earth = null, ready = false;
 let t = 0, playing = false, lastT = 0, seeking = false, busy = false, undo = [], blob = null, url = null, cancel = false;
 // Die frühere Beispielroute, falls ein Browser sie noch gespeichert hat: durch den neuen Start ersetzen
@@ -42,12 +45,13 @@ function paint() {
   if (!seeking) $('seek').value = film.dur ? t / film.dur * 1000 : 0;
   $('time').textContent = `${mmss(t)} / ${mmss(film.dur)}`;
 }
-let dirty = true;
+let dirty = true, inSight = true;
+const sight = new IntersectionObserver(e => { inSight = e[0].isIntersecting; if (!inSight && media && !media.photo) media.el.pause(); }); sight.observe(screen_);
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(.1, (now - lastT) / 1000); lastT = now;
-  if (busy || !film) return;
-  if (playing) { t += dt; if (t >= film.dur) { t = film.dur; setPlay(false); } dirty = true; syncClip(); }
+  if (busy || !film || !inSight) return;
+  if (playing) { t += dt; if (t >= film.dur) { if (view === 'demo') t = 0; else { t = film.dur; setPlay(false); } } dirty = true; syncClip(); }
   if (dirty) { dirty = false; paint(); }
 }
 function setPlay(p) { playing = p; $('play').innerHTML = p ? I.pause : I.play; $('play').setAttribute('aria-label', p ? 'Pause' : 'Abspielen'); if (!p && media && !media.photo) media.el.pause(); }
@@ -58,18 +62,24 @@ function syncClip() {
 }
 const toggle = () => { if (busy || !film) return; if (!playing && t >= film.dur - .05) t = 0; setPlay(!playing); };
 let ticket = 0;
-async function rebuild(jump) {
-  keep(); const my = ++ticket;
-  const f = await Globe.buildFilm(S, media); if (my !== ticket) return;
-  film = f; if (jump != null) t = jump(f); t = Math.min(t, f.dur); dirty = true; info();
+// jump: an welche Stelle die Vorschau springt; onlyOwn: nur wenn gerade die eigene Route läuft
+const rebuild = (jump, onlyOwn) => pending = build(jump, onlyOwn);
+async function build(jump, onlyOwn) {
+  keep(); const my = ++ticket, o = await Globe.buildFilm(S, media); if (my !== ticket) return;
+  if (!o.legs.length) view = 'demo';
+  const d = view === 'demo' ? await Globe.buildFilm({ ...S, stops: DEMO }, media) : null; if (my !== ticket) return;
+  own = o; film = d || o; if (jump && !(onlyOwn && d)) t = jump(film); t = Math.min(t, film.dur); dirty = true; info();
 }
+async function show(v) { if (busy) return; view = v; t = 0; await rebuild(); if (view === v) setPlay(true); }
 function info() {
-  const n = film.legs.length; $('sum').textContent = n ? `${Math.round(film.dur)} Sekunden, ${n} ${n === 1 ? 'Etappe' : 'Etappen'}` : 'Füge weitere Orte hinzu';
-  $('make').disabled = !ready || !n || busy; document.querySelectorAll('.km').forEach((e, i) => { if (film.legs[i]) e.textContent = Math.round(film.legs[i].len * 6371).toLocaleString('de-DE') + ' km'; });
+  const n = own.legs.length; $('sum').textContent = n ? `Deine Route: ${Math.round(own.dur)} s, ${n} ${n === 1 ? 'Etappe' : 'Etappen'}` : '';
+  $('make').disabled = !busy && (!ready || !n); document.querySelectorAll('.km').forEach((e, i) => { if (own.legs[i]) e.textContent = Math.round(own.legs[i].len * 6371).toLocaleString('de-DE') + ' km'; });
+  $('view').hidden = !n; $('badge').hidden = view !== 'demo'; for (const b of $('view').children) { b.setAttribute('aria-pressed', b.dataset.v === view); b.disabled = busy; }
 }
+for (const b of $('view').children) b.onclick = () => show(b.dataset.v);
 
 // ---------- Route ----------
-const change = (fn, jump) => { undo.push(JSON.stringify(S.stops)); if (undo.length > 40) undo.shift(); fn(); list(); rebuild(jump); };
+const change = (fn, jump) => { undo.push(JSON.stringify(S.stops)); if (undo.length > 40) undo.shift(); fn(); list(); rebuild(jump, true); };
 const atLeg = i => f => f.legs[i] ? Math.max(0, f.legs[i].t0 - .1) : 0;
 function list() {
   const ol = $('stops'); ol.textContent = ''; $('undo').disabled = !undo.length; $('clear').disabled = !S.stops.length;
@@ -87,7 +97,7 @@ function list() {
     li.append(flag(p.cc), tx, btn('up', 'nach oben', !i, () => swap(i, i - 1)), btn('down', 'nach unten', i === S.stops.length - 1, () => swap(i, i + 1)), btn('x', 'entfernen', false, () => change(() => S.stops.splice(i, 1))));
     ol.append(li);
   });
-  if (S.stops.length === 1) ol.append(el('li', 'empty', 'Such jetzt oben den nächsten Ort, dann entsteht die erste Etappe.'));
+  if (S.stops.length === 1) ol.append(el('li', 'empty', 'Such jetzt oben den nächsten Ort, dann entsteht deine erste Etappe.'));
   const c = $('chips'), seen = new Set(), last = S.stops.at(-1); c.textContent = '';
   for (const p of S.stops) { const k = p.n + p.cc; if (seen.has(k) || (last && k === last.n + last.cc)) continue; seen.add(k); const b = el('button'); b.append(flag(p.cc), el('span', '', p.n)); b.setAttribute('aria-label', p.n + ' nochmals anfügen'); b.onclick = () => addStop(p); c.append(b); }
   c.hidden = !c.children.length;
@@ -167,10 +177,11 @@ async function codec(w, h, rate) {
 async function make() {
   if (busy) { cancel = true; return; }
   setPlay(false); busy = true; cancel = false; $('make').textContent = 'Abbrechen'; $('prog').hidden = false; $('done').hidden = true; $('res').disabled = true;
-  const f = film, [w, h] = size(+$('res').value), cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { alpha: false });
+  await pending; view = 'own'; t = 0; film = own; info();         // ab hier zeigt die Vorschau die eigene Route
+  const f = own, [w, h] = size(+$('res').value), cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { alpha: false });
   const FPS = 30, N = Math.round(f.dur * FPS), start = performance.now(), bar = $('prog').firstElementChild;
   const step = (i, extra = '') => { bar.style.width = i / N * 100 + '%'; const r = (performance.now() - start) / 1000 / Math.max(1, i) * (N - i); note(`Bild ${i} von ${N}${i > 20 ? `, noch etwa ${Math.max(1, Math.round(r))} s` : ''}. Seite offen lassen.${extra}`); };
-  const frame = async i => { const x = i / FPS; if (f.media && !f.media.photo && x < f.intro) await seekTo(f.media.el, x); Globe.render(g, earth, geo, f, x, w, h, land); if (i % 6 === 0) ctx.drawImage(cv, 0, 0, screen_.width, screen_.height); };
+  const frame = async i => { const x = i / FPS; if (f.media && !f.media.photo && x < f.intro) await seekTo(f.media.el, x); Globe.render(g, earth, geo, f, x, w, h, land); if (i % 6 === 0) { ctx.drawImage(cv, 0, 0, screen_.width, screen_.height); $('seek').value = x / f.dur * 1000; $('time').textContent = `${mmss(x)} / ${mmss(f.dur)}`; } };
   try {
     const cfg = await codec(w, h, w * h > 1.5e6 ? 11e6 : 6e6); let ext = 'mp4';
     if (cfg) {
@@ -220,7 +231,7 @@ async function boot(d) {
     [geo] = await Promise.all([Globe.loadGeo(), earth.load('day', 'earth.jpg'), Globe.loadFlags('flags.webp', FLAG_ORDER), fonts]);
   } catch (e) { console.error(e); note('Die Karte konnte nicht geladen werden. Lade die Seite neu.'); return; }
   ready = true; if (S.look === 'night') await night();
-  await rebuild(f => f.legs.length > 1 ? f.legs[1].t0 + f.legs[1].dur * .62 : f.legs.length ? 0 : f.dur); paint(); note('Ortsliste lädt …');
+  await rebuild(); if (!matchMedia('(prefers-reduced-motion:reduce)').matches) setPlay(true); else { t = film.legs[1].t0 + film.legs[1].dur * .62; } paint(); note('Ortsliste lädt …');
   loadCities().then(() => { if ($('q').value) showHits(); }).catch(() => note('Die Ortsliste konnte nicht geladen werden.')).then(async () => {
     let small = false; try { small = sessionStorage.getItem(KEY + '-4k'); } catch {}
     if (!small) { try { await earth.loadTiles('day', (r, c) => `earth_${r}${c}.jpg`, (n, m) => { if (!busy) note(`Scharfe Karte lädt, ${n} von ${m}`); }); } catch (e) { console.warn(e); } }

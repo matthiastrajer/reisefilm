@@ -216,7 +216,7 @@ const Globe = (() => {
         const side = norm(cross(A.v, B.v)), n = max(32, Math.round(a * 90));
         pts = []; for (let j = 0; j <= n; j++) { const q = j / n, w = sin(PI * q); pts.push(mul(norm(add(slerp(A.v, B.v, q), side, w * a * (.035 + .03 * (rep >> 1)))), 1 + H * (1 - (2 * q - 1) ** 2))); }
       } else {
-        const g = mode === 'car' ? await groundPath('roads', A, B) : mode === 'train' ? await groundPath('rails', A, B) : null;
+        const g = B.path ? [A.v, ...decode(B.path).slice(1, -1).map(p => vec(p[1], p[0])), B.v] : mode === 'car' ? await groundPath('roads', A, B) : mode === 'train' ? await groundPath('rails', A, B) : null;
         const r = g && g.length > 2 ? resample(g, 240) : null;
         if (r) { pts = r.pts; len = r.len; } else { const n = 60; pts = []; for (let j = 0; j <= n; j++) pts.push(slerp(A.v, B.v, j / n)); }
         pts = pts.map(p => mul(p, 1.0006));
