@@ -18,11 +18,13 @@ const MODES = { plane: 'Flugzeug', car: 'Auto', train: 'Zug', ship: 'Schiff' };
 const COLORS = [['#2f86ff', 'Blau'], ['#ff5a36', 'Rot'], ['#ffc53d', 'Gelb'], ['#ff5fa2', 'Pink'], ['#ffffff', 'Weiß']];
 const SAMPLE = {
   title: 'mein Reisejahr 2026', handle: '', stats: true, color: '#2f86ff', look: 'day', tempo: 1.5, fmt: '9:16', clip: 3,
-  stops: [['Wien', 'AT', 48.208, 16.372], ['München', 'DE', 48.137, 11.575, 'train'], ['Kairo', 'EG', 30.063, 31.25, 'plane'], ['Dubai', 'AE', 25.066, 55.172, 'plane'], ['Wien', 'AT', 48.208, 16.372, 'plane'], ['New York', 'US', 40.714, -74.006, 'plane'], ['Los Angeles', 'US', 34.052, -118.244, 'plane'], ['Las Vegas', 'US', 36.175, -115.137, 'car'], ['Wien', 'AT', 48.208, 16.372, 'plane']].map(([n, cc, lat, lon, mode]) => ({ n, cc, lat, lon, mode: mode || 'plane' }))
+  stops: [{ n: 'Wien', cc: 'AT', lat: 48.208, lon: 16.372, mode: 'plane' }]
 };
 let S = structuredClone(SAMPLE), media = null, film = null, geo = null, earth = null, ready = false;
 let t = 0, playing = false, lastT = 0, seeking = false, busy = false, undo = [], blob = null, url = null, cancel = false;
-const saved = d => { if (d && Array.isArray(d.stops)) S = { ...structuredClone(SAMPLE), ...d }; };
+// Die frühere Beispielroute, falls ein Browser sie noch gespeichert hat: durch den neuen Start ersetzen
+const OLD_ROUTE = 'Wien,München,Kairo,Dubai,Wien,New York,Los Angeles,Las Vegas,Wien';
+const saved = d => { if (!d || !Array.isArray(d.stops)) return; S = { ...structuredClone(SAMPLE), ...d }; if (d.stops.map(p => p.n).join() === OLD_ROUTE) S.stops = structuredClone(SAMPLE.stops); };
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const note = x => { $('note').textContent = x; };
 const mmss = x => (x = Math.round(x), `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`);
@@ -62,7 +64,7 @@ async function rebuild(jump) {
   film = f; if (jump != null) t = jump(f); t = Math.min(t, f.dur); dirty = true; info();
 }
 function info() {
-  const n = film.legs.length; $('sum').textContent = n ? `${Math.round(film.dur)} Sekunden, ${n} ${n === 1 ? 'Etappe' : 'Etappen'}` : '';
+  const n = film.legs.length; $('sum').textContent = n ? `${Math.round(film.dur)} Sekunden, ${n} ${n === 1 ? 'Etappe' : 'Etappen'}` : 'Füge weitere Orte hinzu';
   $('make').disabled = !ready || !n || busy; document.querySelectorAll('.km').forEach((e, i) => { if (film.legs[i]) e.textContent = Math.round(film.legs[i].len * 6371).toLocaleString('de-DE') + ' km'; });
 }
 
@@ -85,6 +87,7 @@ function list() {
     li.append(flag(p.cc), tx, btn('up', 'nach oben', !i, () => swap(i, i - 1)), btn('down', 'nach unten', i === S.stops.length - 1, () => swap(i, i + 1)), btn('x', 'entfernen', false, () => change(() => S.stops.splice(i, 1))));
     ol.append(li);
   });
+  if (S.stops.length === 1) ol.append(el('li', 'empty', 'Such jetzt oben den nächsten Ort, dann entsteht die erste Etappe.'));
   const c = $('chips'), seen = new Set(), last = S.stops.at(-1); c.textContent = '';
   for (const p of S.stops) { const k = p.n + p.cc; if (seen.has(k) || (last && k === last.n + last.cc)) continue; seen.add(k); const b = el('button'); b.append(flag(p.cc), el('span', '', p.n)); b.setAttribute('aria-label', p.n + ' nochmals anfügen'); b.onclick = () => addStop(p); c.append(b); }
   c.hidden = !c.children.length;
@@ -217,7 +220,7 @@ async function boot(d) {
     [geo] = await Promise.all([Globe.loadGeo(), earth.load('day', 'earth.jpg'), Globe.loadFlags('flags.webp', FLAG_ORDER), fonts]);
   } catch (e) { console.error(e); note('Die Karte konnte nicht geladen werden. Lade die Seite neu.'); return; }
   ready = true; if (S.look === 'night') await night();
-  await rebuild(f => f.legs.length > 1 ? f.legs[1].t0 + f.legs[1].dur * .62 : 0); paint(); note('Ortsliste lädt …');
+  await rebuild(f => f.legs.length > 1 ? f.legs[1].t0 + f.legs[1].dur * .62 : f.legs.length ? 0 : f.dur); paint(); note('Ortsliste lädt …');
   loadCities().then(() => { if ($('q').value) showHits(); }).catch(() => note('Die Ortsliste konnte nicht geladen werden.')).then(async () => {
     let small = false; try { small = sessionStorage.getItem(KEY + '-4k'); } catch {}
     if (!small) { try { await earth.loadTiles('day', (r, c) => `earth_${r}${c}.jpg`, (n, m) => { if (!busy) note(`Scharfe Karte lädt, ${n} von ${m}`); }); } catch (e) { console.warn(e); } }
